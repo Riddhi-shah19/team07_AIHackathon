@@ -1,0 +1,265 @@
+[
+  {
+    "id": "CASE-GE-701",
+    "title": "HTTP 403 Permission Denied / Billing Disabled after billing account migration",
+    "customer_symptom": "Users across our workspace started getting HTTP 403 Permission Denied and Billing Disabled errors right after we switched to our new Cloud Billing account.",
+    "root_cause": "Entitlement cache TTL held stale billing status (BUG-GE-104) after billing account re-linking.",
+    "component": "errors",
+    "product_version": "2.4",
+    "environment": "Gemini Enterprise Business Edition v2.4",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Verified Cloud Billing linkage via gcloud billing projects describe.",
+      "Executed ge-cli entitlements refresh --force per PB-GE-104.",
+      "Confirmed HTTP 200 responses restored for all licensed users within 2 minutes."
+    ],
+    "commands": [
+      "gcloud billing projects describe <PROJECT_ID>",
+      "ge-cli entitlements refresh --tenant <TENANT_ID> --force"
+    ],
+    "linked_bug_id": "BUG-GE-104",
+    "closed_at": "2026-11-18T14:20:00Z"
+  },
+  {
+    "id": "CASE-GE-702",
+    "title": "300-Family HTTP 302/307 redirect loop during SSO login",
+    "customer_symptom": "Employees get stuck in a 302/307 redirect loop when signing into Gemini Enterprise with corporate SAML SSO.",
+    "root_cause": "Trailing slash mismatch between IdP ACS URL and canonical Gemini Enterprise tenant domain.",
+    "component": "errors",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise v2.5 + Okta SAML",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Captured HAR redirect chain via ge-cli auth trace-sso.",
+      "Normalized ACS URL and re-synced IdP metadata per PB-GE-101."
+    ],
+    "commands": [
+      "ge-cli auth trace-sso --tenant <TENANT_ID> --show-redirects",
+      "ge-cli auth sync-idp-metadata --tenant <TENANT_ID>"
+    ],
+    "linked_bug_id": null,
+    "closed_at": "2026-11-24T10:15:00Z"
+  },
+  {
+    "id": "CASE-GE-703",
+    "title": "500-Family HTTP 500/503 internal server errors on Model Armor + MCP workflows",
+    "customer_symptom": "Our automated workflows return HTTP 500 internal server errors whenever Model Armor checks large responses from internal tools.",
+    "root_cause": "Model Armor inspection buffer overflow on >128KB MCP tool payloads (BUG-GE-106, fixed in v2.5).",
+    "component": "errors",
+    "product_version": "2.4",
+    "environment": "Gemini Enterprise v2.4 with Model Armor enabled",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Confirmed MODEL_ARMOR_INSPECT_500 in trace logs.",
+      "Upgraded tenant to v2.5 and verified 0 recurring 500 errors."
+    ],
+    "commands": [
+      "ge-cli traces get --trace-id <TRACE_ID>"
+    ],
+    "linked_bug_id": "BUG-GE-106",
+    "closed_at": "2026-11-26T16:40:00Z"
+  },
+  {
+    "id": "CASE-GE-704",
+    "title": "24-hour cancellation refund blocked after seat reduction",
+    "customer_symptom": "We purchased Gemini Enterprise Business 10 hours ago, reduced 5 seats, and then cancelled within the 24-hour window, but no refund was issued.",
+    "root_cause": "BUG-GE-102 caused auto-refund check to evaluate the seat reduction amendment instead of initial purchase timestamp.",
+    "component": "billing_queries",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise Business v2.5",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Verified purchase-to-cancellation elapsed time was 10 hours (24-hr cancellation = YES).",
+      "Issued full refund credit memo override per PB-GE-202."
+    ],
+    "commands": [
+      "ge-bill events list --tenant <TENANT_ID> --types PURCHASE,SEAT_AMEND,CANCEL",
+      "ge-bill refund issue-override --tenant <TENANT_ID> --reason BUG-GE-102"
+    ],
+    "linked_bug_id": "BUG-GE-102",
+    "closed_at": "2026-12-01T11:30:00Z"
+  },
+  {
+    "id": "CASE-GE-705",
+    "title": "Seat increase blocked by Payment Orchestration Error (PAY_ORCH_502)",
+    "customer_symptom": "Trying to increase seats from 40 to 75 throws a payment orchestration error during card checkout.",
+    "root_cause": "3DS2 bank challenge timeout in payment orchestration gateway (BUG-GE-103).",
+    "component": "billing_queries",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise Business v2.5 EU Billing",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Granted 7-day grace seat entitlement per PB-GE-203 so team wasn't blocked.",
+      "Customer completed payment via verified ACH invoicing profile."
+    ],
+    "commands": [
+      "ge-bill payments logs --tenant <TENANT_ID> --code PAY_ORCH_502",
+      "ge-bill seats grant-grace --tenant <TENANT_ID> --seats 35 --days 7"
+    ],
+    "linked_bug_id": "BUG-GE-103",
+    "closed_at": "2026-12-02T09:10:00Z"
+  },
+  {
+    "id": "CASE-GE-706",
+    "title": "Model Armor security policy violation blocking benign HR policy summaries",
+    "customer_symptom": "Model Armor keeps flagging our internal HR handbook Q&A prompts as a security policy violation even though there is no sensitive leak.",
+    "root_cause": "Model Armor template set to STRICT (0.3) triggered false positives on HR terminology.",
+    "component": "model_armor",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise v2.5",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Reviewed Model Armor audit log to confirm PIIDetection false positive.",
+      "Updated template sensitivity to BALANCED (0.65) per PB-GE-301."
+    ],
+    "commands": [
+      "ge-cli armor audit --tenant <TENANT_ID> --verdict BLOCKED --limit 20",
+      "ge-cli armor template update --id <TEMPLATE_ID> --sensitivity BALANCED"
+    ],
+    "linked_bug_id": null,
+    "closed_at": "2026-11-30T15:00:00Z"
+  },
+  {
+    "id": "CASE-GE-707",
+    "title": "MCP connector disconnects and fails tool calls after 60 minutes",
+    "customer_symptom": "Our Jira MCP connector works right after we connect it, then fails all tool executions roughly 1 hour later.",
+    "root_cause": "MCP SSE connector idle OAuth token expiry (BUG-GE-107).",
+    "component": "mcp_connectors",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise v2.5 MCP SSE",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Enabled proactive refresh_before_expiry=600 and keepalive=30 per PB-GE-401.",
+      "Verified connector remained healthy across 12-hour soak test."
+    ],
+    "commands": [
+      "ge-cli mcp config set --connector-id <CONN_ID> --refresh-before-expiry 600 --keepalive 30"
+    ],
+    "linked_bug_id": "BUG-GE-107",
+    "closed_at": "2026-12-02T17:45:00Z"
+  },
+  {
+    "id": "CASE-GE-708",
+    "title": "Agent creation blocked by SKILL_SCHEMA_INVALID when binding custom Skill",
+    "customer_symptom": "Creating a new support triage agent fails to publish whenever we attach our custom CRM Skill.",
+    "root_cause": "Skill OpenAPI schema used hyphenated key names rejected by Agent Studio compiler (BUG-GE-108).",
+    "component": "agent_creation",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise v2.5 Agent Studio",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Ran ge-cli skills lint and identified hyphenated parameter 'account-id'.",
+      "Renamed parameter to 'account_id' per PB-GE-402 and published agent."
+    ],
+    "commands": [
+      "ge-cli skills lint --skill-id <SKILL_ID>",
+      "ge-cli agents validate --agent-id <AGENT_ID>"
+    ],
+    "linked_bug_id": "BUG-GE-108",
+    "closed_at": "2026-11-29T18:10:00Z"
+  },
+  {
+    "id": "CASE-GE-709",
+    "title": "NotebookLM Enterprise shows Google Drive not available in source picker",
+    "customer_symptom": "Users open NotebookLM in Gemini Enterprise Business and see 'Google Drive not available' when trying to add Docs or Sheets.",
+    "root_cause": "Workspace Context-Aware Access policy blocked Drive OAuth scope for NotebookLM service principal (BUG-GE-105).",
+    "component": "notebook_lm",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise v2.5 + Google Workspace Enterprise",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Enabled Drive SDK for target OU and marked NotebookLM Enterprise Trusted under API Controls.",
+      "Added CAA exemption per PB-GE-501; Drive sources appeared immediately."
+    ],
+    "commands": [
+      "ge-cli notebooklm check-drive-access --tenant <TENANT_ID> --user <USER_EMAIL>",
+      "ge-cli workspace app-access verify --app notebooklm-enterprise"
+    ],
+    "linked_bug_id": "BUG-GE-105",
+    "closed_at": "2026-12-02T13:25:00Z"
+  },
+  {
+    "id": "CASE-GE-710",
+    "title": "Admin asks how to remove primary admin and export usage dashboard metrics",
+    "customer_symptom": "We need to remove our former Primary Admin who left the company and view an admin dashboard for team usage.",
+    "root_cause": "Self-service primary admin deletion requires role transfer first; usage dashboard requires BigQuery sink workaround.",
+    "component": "feature_requests",
+    "product_version": "2.5",
+    "environment": "Gemini Enterprise Business v2.5",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Transferred Primary Admin role to backup Super Admin and removed old account per PB-GE-601.",
+      "Enabled BigQuery usage export and connected Looker Studio Admin Usage template."
+    ],
+    "commands": [
+      "ge-cli admins transfer-primary --from <OLD_ADMIN> --to <NEW_ADMIN>",
+      "ge-cli usage export-bigquery --tenant <TENANT_ID> --dataset ge_usage_metrics"
+    ],
+    "linked_bug_id": null,
+    "closed_at": "2026-12-01T19:00:00Z"
+  },
+  {
+    "id": "CASE-GE-711",
+    "title": "Refund request submitted 10 days after annual renewal (24-hr cancellation = No)",
+    "customer_symptom": "We forgot to cancel our annual subscription 10 days ago and want a full refund now.",
+    "root_cause": "Request fell outside the 24-hour cancellation window (24-hr cancellation = No).",
+    "component": "billing_queries",
+    "product_version": "2.4",
+    "environment": "Gemini Enterprise Business v2.4",
+    "status": "resolved",
+    "resolution_quality": "confirmed_fix",
+    "resolution_steps": [
+      "Confirmed activation was 10 days prior (>24h).",
+      "Applied PB-GE-201 standard policy: disabled auto-renewal for next cycle and explained non-refundable current term."
+    ],
+    "commands": [
+      "ge-bill subscriptions inspect --tenant <TENANT_ID> --show-window-24h"
+    ],
+    "linked_bug_id": null,
+    "closed_at": "2026-11-20T09:40:00Z"
+  },
+  {
+    "id": "CASE-GE-712",
+    "title": "MCP connector SSL error — unverified speculative comment",
+    "customer_symptom": "MCP connector fails with timeout or handshake warning.",
+    "root_cause": "Unverified thread — agent left speculative note suggesting disabling TLS verification.",
+    "component": "mcp_connectors",
+    "product_version": "2.4",
+    "environment": "Self-hosted MCP bridge",
+    "status": "resolved",
+    "resolution_quality": "unverified_workaround",
+    "resolution_steps": [
+      "Speculative comment: 'Try disabling TLS verification on the local MCP proxy.' (Unsafe — not endorsed)."
+    ],
+    "commands": [],
+    "linked_bug_id": null,
+    "closed_at": "2026-11-05T08:00:00Z"
+  },
+  {
+    "id": "CASE-GE-713",
+    "title": "Legacy v2.3 403 permission denied — closed no response",
+    "customer_symptom": "Users see 403 permission denied errors on v2.3.",
+    "root_cause": "Unknown — customer never supplied project ID or billing logs; auto-closed after 14 days.",
+    "component": "errors",
+    "product_version": "2.3",
+    "environment": "Gemini Enterprise v2.3",
+    "status": "closed_no_response",
+    "resolution_quality": "no_response_dead_end",
+    "resolution_steps": [
+      "Requested billing account ID; closed due to no customer response."
+    ],
+    "commands": [],
+    "linked_bug_id": null,
+    "closed_at": "2026-08-12T10:00:00Z"
+  }
+]

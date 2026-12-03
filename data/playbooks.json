@@ -1,0 +1,264 @@
+[
+  {
+    "id": "PB-GE-101",
+    "title": "HTTP 300-Family Redirect & Identity Loop Triage (301/302/307/308)",
+    "category": "mitigation",
+    "component": "errors",
+    "applicable_versions": ["2.3", "2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Workspace Super Admin access; confirm error code falls in the 300-family (301, 302, 307, 308).",
+    "steps": [
+      "Inspect HAR trace for repeated 302/307 redirects between Gemini Enterprise SSO endpoint and customer IdP.",
+      "Verify the SAML/OIDC ACS redirect URI matches the canonical tenant domain without trailing slash mismatch.",
+      "Clear stale IdP session cookies and re-sync SSO metadata in Admin Console -> Security -> SSO."
+    ],
+    "verification_commands": [
+      "ge-cli auth trace-sso --tenant <TENANT_ID> --show-redirects",
+      "ge-cli auth sync-idp-metadata --tenant <TENANT_ID>"
+    ],
+    "rollback_steps": [
+      "Restore previous SAML ACS URL in Admin Console -> Security -> SSO."
+    ],
+    "linked_bug_id": null,
+    "last_reviewed": "2026-12-01"
+  },
+  {
+    "id": "PB-GE-104",
+    "title": "Resolving HTTP 400/403 Permission Denied & Billing Disabled Errors",
+    "category": "mitigation",
+    "component": "errors",
+    "applicable_versions": ["2.3", "2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Cloud Billing Administrator & Gemini Enterprise Admin roles.",
+    "steps": [
+      "Verify whether the 403 payload contains reason=BILLING_DISABLED or IAM_PERMISSION_DENIED.",
+      "Confirm the Cloud Billing account is active, has no suspended payment instrument, and is linked to the Gemini Enterprise project.",
+      "Confirm user holds roles/discoveryengine.user or Gemini Enterprise Licensed Seat assignment.",
+      "Force entitlement cache refresh if billing was recently re-enabled (critical for BUG-GE-104 on v2.3/v2.4)."
+    ],
+    "verification_commands": [
+      "gcloud billing projects describe <PROJECT_ID>",
+      "ge-cli entitlements refresh --tenant <TENANT_ID> --force",
+      "ge-cli iam check-user --email <USER_EMAIL> --role roles/gemini.enterpriseUser"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": "BUG-GE-104",
+    "last_reviewed": "2026-12-02"
+  },
+  {
+    "id": "PB-GE-105",
+    "title": "HTTP 500-Family (500/502/503/504) Internal & Upstream Timeout Triage",
+    "category": "mitigation",
+    "component": "errors",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Request ID / trace ID from failing 500-family response.",
+    "steps": [
+      "Check Gemini Enterprise Service Health dashboard for regional 503/504 degradation.",
+      "Look up the failing trace ID to isolate whether 500 originated in Model Armor, MCP tool call, or core inference.",
+      "Configure exponential backoff with jitter on client/agent integrations and enable multi-region failover endpoint."
+    ],
+    "verification_commands": [
+      "ge-cli traces get --trace-id <TRACE_ID>",
+      "ge-cli status --region all --service gemini-enterprise"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": null,
+    "last_reviewed": "2026-12-01"
+  },
+  {
+    "id": "PB-GE-201",
+    "title": "Billing Policy & Decision Tree: Cancellation, 24-Hour Refund (Yes/No), Increase/Reduce Seats",
+    "category": "mitigation",
+    "component": "billing_queries",
+    "applicable_versions": ["2.3", "2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Verify subscription purchase/renewal timestamp and current seat utilization.",
+    "steps": [
+      "CANCELLATION / REFUND (24-HOUR RULE): Check if cancellation occurred <= 24 hours from order activation.",
+      "If 24-hr cancellation = YES: Customer is eligible for a 100% full refund. If auto-refund failed, escalate with credit memo override.",
+      "If 24-hr cancellation = NO (> 24 hours): Standard policy is non-refundable for current billing cycle; cancel future auto-renewal and review exception criteria only for documented service outage.",
+      "INCREASE SEATS: Verify billing account status is active and seats are added immediately with prorated invoice.",
+      "REDUCE SEATS: Seat reductions take effect at the next renewal cycle (or end of monthly term); verify no active licensed users exceed target count."
+    ],
+    "verification_commands": [
+      "ge-bill subscriptions inspect --tenant <TENANT_ID> --show-window-24h",
+      "ge-bill seats summary --tenant <TENANT_ID>"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": null,
+    "last_reviewed": "2026-12-03"
+  },
+  {
+    "id": "PB-GE-202",
+    "title": "Workaround: Issuing 24-Hour Cancellation Refund Blocked by Seat Amendment (BUG-GE-102)",
+    "category": "mitigation",
+    "component": "billing_queries",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Confirmed purchase timestamp is within 24 hours (24-hr cancellation = Yes) and seat change occurred prior to cancellation.",
+    "steps": [
+      "Confirm original activation timestamp is < 24 hours before cancellation timestamp.",
+      "Document BUG-GE-102 amendment timestamp override in the billing ledger.",
+      "Issue manual full-refund credit memo in Billing Ops console and attach ledger receipt to ticket."
+    ],
+    "verification_commands": [
+      "ge-bill events list --tenant <TENANT_ID> --types PURCHASE,SEAT_AMEND,CANCEL",
+      "ge-bill refund issue-override --tenant <TENANT_ID> --reason BUG-GE-102"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": "BUG-GE-102",
+    "last_reviewed": "2026-12-03"
+  },
+  {
+    "id": "PB-GE-203",
+    "title": "Resolving Payment Orchestration Errors (PAY_ORCH_502) on Seat Updates",
+    "category": "mitigation",
+    "component": "billing_queries",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Billing Admin access; verify no pending 3DS2 bank authorization prompt was blocked by popup blocker.",
+    "steps": [
+      "Inspect payment orchestration logs for PAY_ORCH_502 or 3DS2_TIMEOUT.",
+      "Instruct customer Billing Admin to retry from an incognito window with popups enabled or switch to verified ACH/Wire invoicing profile.",
+      "For urgent quarter-end seat increases, apply a 7-day temporary grace seat entitlement while payment clears."
+    ],
+    "verification_commands": [
+      "ge-bill payments logs --tenant <TENANT_ID> --code PAY_ORCH_502",
+      "ge-bill seats grant-grace --tenant <TENANT_ID> --seats <COUNT> --days 7"
+    ],
+    "rollback_steps": [
+      "Revoke temporary grace seats once invoice settles."
+    ],
+    "linked_bug_id": "BUG-GE-103",
+    "last_reviewed": "2026-12-03"
+  },
+  {
+    "id": "PB-GE-301",
+    "title": "Model Armor Security Policy Violation Investigation & Threshold Tuning",
+    "category": "mitigation",
+    "component": "model_armor",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Model Armor Admin role and sample blocked request trace ID.",
+    "steps": [
+      "Inspect the Model Armor audit log to identify which filter triggered (PIIDetection, PromptInjection, MaliciousURI, or CustomRegex).",
+      "For false positives on legitimate internal business documents, tune confidence threshold from STRICT (0.3) to BALANCED (0.65) or add an explicit internal domain/template exception.",
+      "Re-test the blocked prompt in Model Armor Simulator before deploying to production."
+    ],
+    "verification_commands": [
+      "ge-cli armor audit --tenant <TENANT_ID> --verdict BLOCKED --limit 20",
+      "ge-cli armor template update --id <TEMPLATE_ID> --sensitivity BALANCED"
+    ],
+    "rollback_steps": [
+      "Revert Model Armor template sensitivity back to STRICT."
+    ],
+    "linked_bug_id": "BUG-GE-106",
+    "last_reviewed": "2026-12-02"
+  },
+  {
+    "id": "PB-GE-401",
+    "title": "Diagnosing MCP Connector Issues (Auth Expiry, SSE Disconnect, Tool Failures)",
+    "category": "mitigation",
+    "component": "mcp_connectors",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "MCP connector ID and workspace Admin permissions.",
+    "steps": [
+      "Run MCP connector health probe to distinguish network/firewall blocks from OAuth token expiration (BUG-GE-107).",
+      "Enable proactive token refresh (refresh_before_expiry_sec=600) and configure keepalive ping_interval_sec=30.",
+      "Verify outbound allowlist permits the customer's MCP server endpoint over HTTPS/TLS 1.2+."
+    ],
+    "verification_commands": [
+      "ge-cli mcp probe --connector-id <CONN_ID> --verbose",
+      "ge-cli mcp config set --connector-id <CONN_ID> --refresh-before-expiry 600 --keepalive 30"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": "BUG-GE-107",
+    "last_reviewed": "2026-12-02"
+  },
+  {
+    "id": "PB-GE-402",
+    "title": "Skills & Agent Creation Issues: Schema Validation & Publish Runbook",
+    "category": "mitigation",
+    "component": "agent_creation",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Agent Studio Builder or Admin role.",
+    "steps": [
+      "Validate attached Skills manifest using the Agent Studio linter to catch hyphenated keys (BUG-GE-108) or missing descriptions.",
+      "Rename any hyphenated Skill parameter keys (e.g. customer-id -> customer_id) to snake_case.",
+      "Re-bind the updated Skill version in Agent Studio and re-run agent publish."
+    ],
+    "verification_commands": [
+      "ge-cli skills lint --skill-id <SKILL_ID>",
+      "ge-cli agents validate --agent-id <AGENT_ID>"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": "BUG-GE-108",
+    "last_reviewed": "2026-12-01"
+  },
+  {
+    "id": "PB-GE-501",
+    "title": "Restoring Google Drive Access in NotebookLM Enterprise (Drive Not Available)",
+    "category": "mitigation",
+    "component": "notebook_lm",
+    "applicable_versions": ["2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Google Workspace Super Admin access.",
+    "steps": [
+      "Check Workspace Admin -> Apps -> Google Workspace -> Drive and Docs -> Features and Applications to confirm Drive SDK access is enabled for the target OU.",
+      "Verify NotebookLM Enterprise OAuth client ID is marked Trusted under API Controls -> App Access Control.",
+      "If Context-Aware Access (CAA) blocks Drive API scopes, add an exemption rule for the NotebookLM service principal and ask the user to re-authenticate."
+    ],
+    "verification_commands": [
+      "ge-cli notebooklm check-drive-access --tenant <TENANT_ID> --user <USER_EMAIL>",
+      "ge-cli workspace app-access verify --app notebooklm-enterprise"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": "BUG-GE-105",
+    "last_reviewed": "2026-12-02"
+  },
+  {
+    "id": "PB-GE-601",
+    "title": "Policy & Workarounds: Feature Requests (Mobile App, Remove Primary Admin, Usage Dashboard, Video Aspect Ratio)",
+    "category": "mitigation",
+    "component": "feature_requests",
+    "applicable_versions": ["2.3", "2.4", "2.5"],
+    "verified": true,
+    "prerequisites": "Confirm which specific Business Edition feature request the customer raised.",
+    "steps": [
+      "MOBILE APP: Advise customer of current iOS/Android Business Edition beta status and provide PWA install steps; link BUG-GE-101 if reporting tenant-switch sign-outs.",
+      "REMOVE PRIMARY ADMIN: Primary Admin cannot be deleted directly. Promote a secondary Super Admin first, transfer Primary Admin ownership in Admin Console -> Account -> Admin Roles, then remove the former admin.",
+      "ADMIN DASHBOARD FOR USAGE: Built-in granular prompt/seat analytics dashboard is in preview; enable BigQuery Audit Log Sink + Looker Studio Usage Template as the supported workaround.",
+      "ASPECT RATIO CHANGE FOR VIDEO: Native 9:16/4:5 aspect ratio toggle in video generation is on roadmap; instruct user to pass explicit framing directive or crop post-export."
+    ],
+    "verification_commands": [
+      "ge-cli admins transfer-primary --from <OLD_ADMIN> --to <NEW_ADMIN>",
+      "ge-cli usage export-bigquery --tenant <TENANT_ID> --dataset ge_usage_metrics"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": null,
+    "last_reviewed": "2026-12-03"
+  },
+  {
+    "id": "PB-GE-900",
+    "title": "Diagnostic Data Collection: Novel / Unclassified Gemini Enterprise Issues",
+    "category": "diagnostic",
+    "component": "general",
+    "applicable_versions": ["2.3", "2.4", "2.5", "2.6"],
+    "verified": true,
+    "prerequisites": "Safe read-only diagnostic collection for novel issues with no matching resolved precedent or bug.",
+    "steps": [
+      "Collect Tenant ID, Gemini Enterprise Business Edition version, affected user email, and UTC timestamp.",
+      "Export redacted HAR network trace and failing HTTP status / Trace ID.",
+      "Flag Knowledge Gap for Support Ops & Engineering review without applying speculative configuration changes."
+    ],
+    "verification_commands": [
+      "ge-cli diag bundle --tenant <TENANT_ID> --since 1h --redact-pii"
+    ],
+    "rollback_steps": [],
+    "linked_bug_id": null,
+    "last_reviewed": "2026-12-03"
+  }
+]

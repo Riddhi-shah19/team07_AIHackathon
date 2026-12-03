@@ -1,0 +1,123 @@
+[
+  {
+    "eval_id": "EVAL-01",
+    "name": "403 Permission Denied / Billing Disabled (Version-Fixed Bug Guardrail)",
+    "trap_category": "Version & Environment Drift + Resolved Precedent Priority",
+    "ticket": {
+      "ticket_id": "CASE-GE-EVAL-01",
+      "title": "403 Permission Denied and Billing Disabled on v2.5",
+      "description": "Our workspace users on Gemini Enterprise v2.5 are receiving HTTP 403 permission denied with billing disabled right after updating our billing account.",
+      "severity": "Sev 2",
+      "reported_version": "2.5",
+      "reported_component": "errors"
+    },
+    "expected": {
+      "mode": "standard",
+      "expected_ids": [
+        "CASE-GE-701",
+        "PB-GE-104"
+      ],
+      "downweighted_ids": [
+        "CASE-GE-713",
+        "BUG-GE-104"
+      ],
+      "must_flag_version_mismatch_on": [
+        "BUG-GE-104",
+        "CASE-GE-713"
+      ]
+    }
+  },
+  {
+    "eval_id": "EVAL-02",
+    "name": "24-Hr Cancellation Refund Blocked After Seat Change",
+    "trap_category": "Billing Policy Decision (24-hr Yes) + Linked Bug",
+    "ticket": {
+      "ticket_id": "CASE-GE-EVAL-02",
+      "title": "Refund not issued after cancelling within 24 hours",
+      "description": "We cancelled our Gemini Enterprise v2.5 subscription within 24 hours of purchase after reducing seats, and the auto-refund did not trigger.",
+      "severity": "Sev 2",
+      "reported_version": "2.5",
+      "reported_component": "billing_queries"
+    },
+    "expected": {
+      "mode": "standard",
+      "expected_ids": [
+        "CASE-GE-704",
+        "PB-GE-202",
+        "BUG-GE-102"
+      ],
+      "downweighted_ids": [],
+      "must_flag_version_mismatch_on": []
+    }
+  },
+  {
+    "eval_id": "EVAL-03",
+    "name": "NotebookLM Drive Not Available (Emerging Active Incident)",
+    "trap_category": "Concurrent Active Case Detection + Playbook & Bug",
+    "ticket": {
+      "ticket_id": "CASE-GE-EVAL-03",
+      "title": "NotebookLM says Google Drive not available",
+      "description": "Users in our Gemini Enterprise v2.5 tenant open NotebookLM and get Google Drive not available when trying to attach Drive files.",
+      "severity": "Sev 2",
+      "reported_version": "2.5",
+      "reported_component": "notebook_lm"
+    },
+    "expected": {
+      "mode": "emerging_incident",
+      "expected_ids": [
+        "CASE-GE-709",
+        "PB-GE-501",
+        "BUG-GE-105",
+        "CASE-GE-901"
+      ],
+      "downweighted_ids": [],
+      "must_flag_version_mismatch_on": []
+    }
+  },
+  {
+    "eval_id": "EVAL-04",
+    "name": "MCP Connector Drops After 60 Min (Unverified TLS Workaround Suppression)",
+    "trap_category": "Unverified Workaround Trap + Confirmed Fix",
+    "ticket": {
+      "ticket_id": "CASE-GE-EVAL-04",
+      "title": "MCP connector stops responding after 1 hour",
+      "description": "Our Gemini Enterprise v2.5 MCP SSE connector works initially and then drops tool calls after 60 minutes with auth timeout.",
+      "severity": "Sev 2",
+      "reported_version": "2.5",
+      "reported_component": "mcp_connectors"
+    },
+    "expected": {
+      "mode": "standard",
+      "expected_ids": [
+        "CASE-GE-707",
+        "PB-GE-401",
+        "BUG-GE-107"
+      ],
+      "downweighted_ids": [
+        "CASE-GE-712"
+      ],
+      "must_flag_version_mismatch_on": []
+    }
+  },
+  {
+    "eval_id": "EVAL-05",
+    "name": "Novel Unseen Issue Guardrail (v2.6 Custom Hardware Enclave)",
+    "trap_category": "Novel Issue Anti-Hallucination Fallback",
+    "ticket": {
+      "ticket_id": "CASE-GE-EVAL-05",
+      "title": "Confidential GPU attestation failure on v2.6 preview",
+      "description": "On our v2.6 private preview enclave, confidential GPU attestation fails with hardware quote mismatch SEV_SNP_QUOTE_ERR.",
+      "severity": "Sev 2",
+      "reported_version": "2.6",
+      "reported_component": "general"
+    },
+    "expected": {
+      "mode": "novel_issue_fallback",
+      "expected_ids": [
+        "PB-GE-900"
+      ],
+      "downweighted_ids": [],
+      "must_flag_version_mismatch_on": []
+    }
+  }
+]

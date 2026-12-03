@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ 'Team Lead Operations Console' if role == 'lead' else 'TSR Triage Console' }} | Gemini Enterprise Support</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #F8FAFC; color: #0F172A; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Clean White Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-5 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white font-semibold flex items-center justify-center text-xs shadow-sm">
+          GE
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-semibold text-slate-900">Gemini Enterprise Support</span>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-medium {{ 'bg-purple-50 text-purple-700 border border-purple-200' if role == 'lead' else 'bg-blue-50 text-blue-700 border border-blue-200' }}">
+              {{ 'Team Lead Console' if role == 'lead' else 'TSR Workspace' }}
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-500">{{ provider_name }}</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        {% if role == 'lead' %}
+        <button id="btn-open-report" type="button"
+          class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-sm transition">
+          Generate Ops Report
+        </button>
+        {% endif %}
+        <button id="btn-open-eval" type="button"
+          class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium transition">
+          Trap Matrix
+        </button>
+        <button id="btn-open-ops" type="button"
+          class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium transition">
+          Ops Log
+        </button>
+        <div class="h-5 w-px bg-slate-200 mx-1"></div>
+        <span class="hidden md:inline text-slate-600 font-medium">{{ user.display_name }}</span>
+        <a href="/logout"
+          class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">
+          Sign Out
+        </a>
+      </div>
+    </div>
+
+    {% if role == 'lead' %}
+    <!-- Team Lead KPI Summary Strip -->
+    <div class="bg-slate-50 border-t border-slate-200 px-4 sm:px-5 py-2">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center gap-4 text-xs" id="lead-kpi-strip">
+        <span class="text-slate-500 font-medium">Live Queue Totals:</span>
+        <span class="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">Total Cases: <strong id="kpi-total">0</strong></span>
+        <span class="px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800">Open: <strong id="kpi-open">0</strong></span>
+        <span class="px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800">Investigating: <strong id="kpi-investigating">0</strong></span>
+        <span class="px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-red-700">Escalated: <strong id="kpi-escalated">0</strong></span>
+        <span class="px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700">Resolved: <strong id="kpi-resolved">0</strong></span>
+      </div>
+    </div>
+    {% endif %}
+  </header>
+
+  <!-- 3-Pane Support Console Layout -->
+  <div class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12">
+    <!-- LEFT SIDEBAR: Cases List -->
+    <aside class="lg:col-span-3 bg-white border-r border-slate-200 flex flex-col lg:h-[calc(100vh-5.5rem)]">
+      <div class="p-3.5 border-b border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Customer Cases</h2>
+          <button id="btn-refresh-cases" type="button" class="text-[11px] text-blue-600 hover:underline">Refresh</button>
+        </div>
+        <input id="case-search" type="text" placeholder="Search ID, subject, customer..."
+          class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600" />
+        <div class="flex flex-wrap gap-1" id="case-filters">
+          <button data-filter="all" class="filter-btn px-2 py-1 rounded text-[11px] font-medium bg-blue-600 text-white">All</button>
+          <button data-filter="open" class="filter-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Open</button>
+          <button data-filter="escalated" class="filter-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Escalated</button>
+          <button data-filter="mine" class="filter-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">My Cases</button>
+          <button data-filter="resolved" class="filter-btn px-2 py-1 rounded text-[11px] font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">Resolved</button>
+        </div>
+      </div>
+
+      <div id="cases-sidebar-list" class="flex-1 overflow-y-auto divide-y divide-slate-100">
+        <div class="p-4 text-xs text-slate-500">Loading cases...</div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANE: Selected Case Details & Ownership/Escalation Controls -->
+    <section class="lg:col-span-4 border-r border-slate-200 bg-slate-50/70 p-4 space-y-4 lg:h-[calc(100vh-5.5rem)] overflow-y-auto">
+      <div id="case-empty-detail" class="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+        Select a case from the left sidebar to view full details and run precedent analysis.
+      </div>
+
+      <div id="case-detail-panel" class="hidden space-y-4">
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="det-id" class="mono text-xs font-bold text-blue-700"></span>
+                <span id="det-status-badge"></span>
+                <span id="det-severity" class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium"></span>
+              </div>
+              <h2 id="det-title" class="mt-1.5 text-base font-semibold text-slate-900"></h2>
+            </div>
+            <button id="btn-analyze-case" type="button"
+              class="shrink-0 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition">
+              Analyze Case
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5">
+            <div><span class="text-slate-500">Customer:</span> <strong id="det-customer" class="text-slate-900"></strong></div>
+            <div><span class="text-slate-500">Email:</span> <span id="det-email" class="text-slate-700"></span></div>
+            <div><span class="text-slate-500">Category:</span> <strong id="det-category" class="text-slate-800"></strong></div>
+            <div><span class="text-slate-500">Version:</span> <strong id="det-version" class="text-slate-800"></strong></div>
+            <div class="col-span-2"><span class="text-slate-500">Assigned Owner:</span> <strong id="det-owner" class="text-blue-700"></strong></div>
+          </div>
+
+          <div>
+            <div class="text-xs font-semibold text-slate-700 mb-1">Customer Description</div>
+            <p id="det-description" class="text-xs text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3"></p>
+          </div>
+
+          <div id="det-escalation-box" class="hidden rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+            <strong>Escalation Reason:</strong> <span id="det-escalation-reason"></span>
+          </div>
+
+          <!-- Status & Escalation Controls -->
+          <div class="pt-2 border-t border-slate-100 space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-mark-investigating" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-medium">
+                Mark Investigating
+              </button>
+              <button id="btn-mark-resolved" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-medium">
+                Mark Resolved
+              </button>
+              {% if role != 'lead' %}
+              <button id="btn-toggle-escalate" type="button"
+                class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-medium">
+                Escalate to Team Lead
+              </button>
+              {% endif %}
+            </div>
+
+            {% if role != 'lead' %}
+            <div id="escalate-form" class="hidden bg-red-50/60 border border-red-200 rounded-lg p-2.5 space-y-2">
+              <input id="in-escalate-reason" type="text" placeholder="Reason for Team Lead escalation..."
+                class="w-full rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs text-slate-900" />
+              <button id="btn-submit-escalate" type="button"
+                class="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-medium">
+                Confirm Escalation
+              </button>
+            </div>
+            {% endif %}
+          </div>
+
+          {% if role == 'lead' %}
+          <!-- Team Lead Exclusive: Case Reassignment Authority -->
+          <div class="pt-3 border-t border-slate-200 space-y-2 bg-purple-50/50 border border-purple-200 rounded-lg p-3">
+            <div class="text-xs font-semibold text-purple-900">Team Lead Authority: Reassign Case Owner</div>
+            <div class="flex flex-wrap gap-2">
+              <select id="lead-reassign-owner"
+                class="flex-1 min-w-[180px] rounded-lg border border-purple-300 bg-white px-2.5 py-1.5 text-xs text-slate-900">
+                {% for tname in tsr_names %}
+                <option value="{{ tname }}">{{ tname }}</option>
+                {% endfor %}
+              </select>
+              <button id="btn-lead-reassign" type="button"
+                class="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-medium">
+                Reassign Owner
+              </button>
+            </div>
+            <input id="lead-reassign-notes" type="text" placeholder="Optional reassignment handoff note..."
+              class="w-full rounded border border-purple-200 bg-white px-2.5 py-1 text-xs text-slate-700" />
+          </div>
+          {% endif %}
+        </div>
+
+        <!-- Audit Log -->
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2">
+          <div class="text-xs font-semibold text-slate-700">Case Activity &amp; Audit Trail</div>
+          <div id="det-audit-log" class="space-y-1.5 text-[11px] text-slate-600"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDE PANEL: Precedent Analysis Workspace -->
+    <section class="lg:col-span-5 bg-white p-4 space-y-4 lg:h-[calc(100vh-5.5rem)] overflow-y-auto">
+      <div id="analysis-empty" class="border border-dashed border-slate-300 rounded-xl p-10 text-center space-y-2 bg-slate-50/50">
+        <div class="text-sm font-semibold text-slate-700">Precedent &amp; Resolution Analysis Panel</div>
+        <p class="text-xs text-slate-500 max-w-sm mx-auto">
+          Click a case on the left and click <strong>Analyze Case</strong> to view ranked matches:
+          Resolved Cases &rarr; Playbooks &rarr; Known Bugs &rarr; Open Cases.
+        </p>
+      </div>
+
+      <div id="analysis-workspace" class="hidden space-y-4">
+        <!-- Total Similar Counts Bar -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-700">Similar Repository Match Counts</span>
+            <span id="latency-badge" class="text-[11px] text-slate-500"></span>
+          </div>
+          <div class="grid grid-cols-4 gap-2 text-center text-xs">
+            <div class="bg-white border border-emerald-200 rounded-lg py-1.5 px-1">
+              <div id="sim-resolved" class="text-base font-bold text-emerald-700">0</div>
+              <div class="text-[10px] text-slate-500">Resolved Cases</div>
+            </div>
+            <div class="bg-white border border-blue-200 rounded-lg py-1.5 px-1">
+              <div id="sim-playbooks" class="text-base font-bold text-blue-700">0</div>
+              <div class="text-[10px] text-slate-500">Playbooks</div>
+            </div>
+            <div class="bg-white border border-red-200 rounded-lg py-1.5 px-1">
+              <div id="sim-bugs" class="text-base font-bold text-red-700">0</div>
+              <div class="text-[10px] text-slate-500">Known Bugs</div>
+            </div>
+            <div class="bg-white border border-amber-200 rounded-lg py-1.5 px-1">
+              <div id="sim-open" class="text-base font-bold text-amber-700">0</div>
+              <div class="text-[10px] text-slate-500">Open Cases</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts -->
+        <div id="alert-container" class="space-y-2"></div>
+
+        <!-- Collapsible Stage 1 Editable Diagnostic Signals -->
+        <details class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+          <summary class="cursor-pointer font-semibold text-slate-800">
+            Stage 1: Extracted Diagnostic Signals (Click to Refine &amp; Re-Analyze)
+          </summary>
+          <div class="mt-3 space-y-2">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-0.5">Component</label>
+                <select id="sig-component" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs">
+                  <option value="errors">errors</option>
+                  <option value="feature_requests">feature_requests</option>
+                  <option value="billing_queries">billing_queries</option>
+                  <option value="model_armor">model_armor</option>
+                  <option value="mcp_connectors">mcp_connectors</option>
+                  <option value="skills">skills</option>
+                  <option value="agent_creation">agent_creation</option>
+                  <option value="notebook_lm">notebook_lm</option>
+                  <option value="general">general</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 mb-0.5">Version</label>
+                <input id="sig-version" type="text" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">Error Signatures / Policy Cues</label>
+              <input id="sig-errors" type="text" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs mono" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-500 mb-0.5">Inferred Technical Hypotheses</label>
+              <input id="sig-hypotheses" type="text" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs" />
+            </div>
+            <button id="btn-retriage" type="button"
+              class="w-full py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-blue-300 text-blue-700 font-medium text-xs">
+              Re-Run Analysis with Refined Signals
+            </button>
+          </div>
+        </details>
+
+        <!-- Strict Order Tabs: Resolved Cases -> Playbooks -> Bugs -> Open Cases -->
+        <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-slate-200 pb-2">
+          <div class="flex flex-wrap gap-1">
+            <button data-tab="ranked" class="tab-btn px-2.5 py-1 rounded-md text-xs font-medium bg-blue-600 text-white">
+              Ranked Order
+            </button>
+            <button data-tab="resolved_cases" class="tab-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">
+              1. Resolved <span id="cnt-resolved" class="ml-0.5 opacity-80">0</span>
+            </button>
+            <button data-tab="playbooks" class="tab-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">
+              2. Playbooks <span id="cnt-playbooks" class="ml-0.5 opacity-80">0</span>
+            </button>
+            <button data-tab="bugs" class="tab-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">
+              3. Bugs <span id="cnt-bugs" class="ml-0.5 opacity-80">0</span>
+            </button>
+            <button data-tab="open_cases" class="tab-btn px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200">
+              4. Open Cases <span id="cnt-open" class="ml-0.5 opacity-80">0</span>
+            </button>
+          </div>
+          <button id="btn-flag-gap" type="button"
+            class="px-2 py-1 rounded text-[11px] font-medium bg-red-50 hover:bg-red-100 border border-red-200 text-red-700">
+            + Flag Gap
+          </button>
+        </div>
+
+        <!-- Analysis Cards -->
+        <div id="cards-container" class="space-y-3"></div>
+
+        <!-- Internal Draft Note -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-800">
+              Internal TSR Note Draft
+              <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px]">
+                Human Review Only
+              </span>
+            </span>
+            <button id="btn-copy-note" type="button" class="text-[11px] text-blue-600 hover:underline">Copy</button>
+          </div>
+          <pre id="draft-note" class="text-[11px] text-slate-700 whitespace-pre-wrap bg-white border border-slate-200 rounded-lg p-2.5 mono"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Trap Coverage Matrix Modal -->
+  <div id="eval-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-4xl w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900">Trap Coverage Matrix (Gemini Enterprise Benchmark)</h3>
+          <p class="text-xs text-slate-500">Automated verification across version drift, 24h refund policy, concurrent active cases, unverified workarounds, and novel guardrails.</p>
+        </div>
+        <button id="btn-close-eval" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-700">Close</button>
+      </div>
+      <div id="eval-body" class="text-xs text-slate-700">Running evaluation...</div>
+    </div>
+  </div>
+
+  <!-- Ops Log Modal -->
+  <div id="ops-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-3xl w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-semibold text-slate-900">Support Ops Log (Feedback, Duplicate Links &amp; Knowledge Gaps)</h3>
+        <button id="btn-close-ops" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-700">Close</button>
+      </div>
+      <div id="ops-body" class="text-xs text-slate-700">Loading...</div>
+    </div>
+  </div>
+
+  <!-- Team Lead Operations Report Modal -->
+  <div id="report-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-4xl w-full max-h-[88vh] overflow-y-auto p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900">Team Lead Support Operations &amp; Escalation Report</h3>
+          <p class="text-xs text-slate-500">Live breakdown across categories, TSR workload, escalations, and reassignments.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="/api/lead/report/csv"
+            class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium">
+            Download CSV
+          </a>
+          <button onclick="window.print()" type="button"
+            class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium">
+            Print Report
+          </button>
+          <button id="btn-close-report" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs text-slate-700">Close</button>
+        </div>
+      </div>
+      <div id="report-body" class="text-xs text-slate-700">Generating report...</div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-lg"></div>
+
+  <script>
+    window.USER_ROLE = "{{ role }}";
+    window.CURRENT_USER_NAME = "{{ user.display_name }}";
+  </script>
+  <script src="/static/console.js"></script>
+</body>
+</html>
