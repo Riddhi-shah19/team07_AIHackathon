@@ -195,7 +195,7 @@ class MultiSourceRetriever:
     def _load_or_build_embeddings(self) -> tuple[np.ndarray, str]:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         fp = self._corpus_fingerprint()
-        desired_mode = "gemini" if self.client.is_live else "local"
+        desired_mode = self.client.embed_mode_key
 
         if EMBED_CACHE_PATH.exists() and EMBED_META_PATH.exists():
             try:

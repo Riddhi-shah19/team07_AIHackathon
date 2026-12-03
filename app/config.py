@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     """Runtime settings loaded from environment or .env file."""
 
     gemini_api_key: str = ""
+    gemini_base_url: str = ""
     gemini_model: str = "gemini-2.5-flash"
     gemini_embed_model: str = "gemini-embedding-001"
     session_secret: str = "ge-triage-dev-secret-change-in-prod"
@@ -30,9 +31,14 @@ class Settings(BaseSettings):
 
     @property
     def has_gemini_key(self) -> bool:
-        """Return True when a non-placeholder Gemini API key is configured."""
+        """Return True when a non-placeholder API key is configured."""
         key = (self.gemini_api_key or "").strip()
         return bool(key) and key != "your_gemini_api_key_here"
+
+    @property
+    def use_openai_compatible(self) -> bool:
+        """Return True when a custom base URL is set or key uses sk- OpenAI/LiteLLM format."""
+        return bool(self.gemini_base_url.strip()) or self.gemini_api_key.strip().startswith("sk-")
 
 
 settings = Settings()

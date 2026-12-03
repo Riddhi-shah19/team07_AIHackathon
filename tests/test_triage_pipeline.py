@@ -201,3 +201,44 @@ def test_ui_removals_and_feedback_loop_impacts_upcoming_cases() -> None:
     assert pb_after["score_breakdown"]["feedback_boost"] > 0
     assert pb_after["metadata"]["helpful_count"] >= 1
     assert pb_after["score_breakdown"]["final_score"] >= score_before
+
+
+def test_openai_compatible_proxy_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    import httpx
+    from app.config import settings
+    from app.models import DiagnosticSignals
+    from app.providers.gemini_client import GeminiClient
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/chat/completions"):
+            payload = DiagnosticSignals(
+                component="notebook_lm",
+                product_version="2.5",
+                symptoms=["Google Drive source not available"],
+                error_signatures=["DRIVE_NOT_AVAILABLE"],
+                technical_hypotheses=["CAA OAuth scope block"],
+                noise_filtered_summary="NotebookLM Drive unavailable",
+            ).model_dump_json()
+            return httpx.Response(200, json={"choices": [{"message": {"content": f"```json\n{payload}\n```"}}]})
+        if request.url.path.endswith("/embeddings"):
+            body = json.loads(request.content.decode("utf-8"))
+            data = [{"index": i, "embedding": [0.5, 0.5, 0.5, 0.5]} for i, _ in enumerate(body["input"])]
+            return httpx.Response(200, json={"data": data})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(settings, "gemini_api_key", "sk-test-proxy-key")
+    monkeypatch.setattr(settings, "gemini_base_url", "https://proxy.example.com/v1")
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    client = GeminiClient(http_client=mock_http)
+    assert client.is_live is True
+    assert "proxy.example.com" in client.provider_name
+
+    extracted = client.generate_structured("test", "sys", DiagnosticSignals)
+    assert extracted is not None
+    assert extracted.component == "notebook_lm"
+
+    vecs, provider = client.embed_texts(["hello", "world"])
+    assert vecs.shape == (2, 4)
+    assert provider.startswith("openai_compat:")
